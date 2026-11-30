@@ -27,6 +27,9 @@ public final class PlannerPrompts {
               · 인증(CWE-287): 로그인·토큰 발급·JWT 검증, passkey(WebAuthn) 등록·로그인, OTP·TOTP, OAuth 콜백. 서명을 검증하지 않거나 none 알고리즘·만료를 허용하는지(CWE-347), 비밀키가 코드에 있는지
               · 비밀번호 저장: 평문이나 MD5·SHA-1 로 저장하는지(CWE-256, CWE-916). BCrypt·Argon2 같은 PasswordEncoder 를 쓰는지
               · 템플릿 XSS(CWE-79): Thymeleaf th:utext, JSP 의 이스케이프 안 한 출력처럼 사용자 값을 그대로 HTML 에 넣는 곳 (grep_code 로 찾음)
+            - list_sinks(category=LISTENER)·list_sinks(category=BACKDOOR)로 웹 프레임워크 밖에서 여는 포트·원격 디버거·리버스 셸 흔적을 봅니다(진입점 경로 없음).
+              리스너마다 누가 닿고 상대를 확인하는지 볼 할 일 하나, BACKDOOR 는 항상 할 일로 만듭니다. 규칙에 안 걸리는 뒷문(특정 헤더·값·환경 변수일 때 인증을
+              건너뛰는 조건, 하드코딩한 마스터 비밀번호, 아무도 안 쓰는 숨은 라우트)을 grep_code 로 찾는 할 일도 하나 만듭니다(CWE-912/489/506).
             - list_sinks(frontend_only=true)로 프론트엔드(JS/TS/Vue/HTML) 위험 지점을 봅니다. 진입점 경로가 없으므로 파일별로 묶어 할 일로 만들고,
               instructions 에 파일·위험 지점 노드 번호·확인할 것(값의 출처, 정리 여부)을 적습니다. 원래 공개용 키 같은 오탐이 많으니 묶어서 한 번에 봅니다.
             - check_dependencies 로 알려진 취약점(CVE)이 있는 라이브러리를 봅니다. 심각한 것은, 그 취약점이 터지는 기능을 이 코드가 실제로 쓰는지
