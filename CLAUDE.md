@@ -14,7 +14,7 @@ python benchmark/run.py --runs 3                 # 실제 LLM 으로 벤치마�
 ```
 
 - Windows PowerShell에서는 `.\gradlew.bat`.
-- DB가 필요한 테스트: `CodeAgentApplicationTests`, `CodeGraphReindexTest`, `AnalysisFlowTest`, `PlannerFlowTest`, `ApprovalFlowTest`, `ReportTest`, `AnalysisListTest`, `AnalysisEventsTest`, `DependencyScanFlowTest`. API 키는 어떤 테스트에도 필요 없다.
+- DB가 필요한 테스트: `CodeAgentApplicationTests`, `CodeGraphReindexTest`, `AnalysisFlowTest`, `PlannerFlowTest`, `ApprovalFlowTest`, `ReportTest`, `AnalysisListTest`, `AnalysisEventsTest`, `DependencyScanFlowTest`, `PythonCodeGraphTest`, `FlaskCodeGraphTest`. API 키는 어떤 테스트에도 필요 없다.
 - 테스트는 `test` 프로필(build.gradle 이 켬)로 돌아서 개발 DB의 `public` 스키마가 아니라 `codeagent_test` 스키마를 쓴다(`src/test/resources/application-test.yml`). 스프링 컨텍스트가 뜰 때마다 그 스키마를 비우고 다시 만든다(`TestDatabaseConfig`). 다른 DB 를 쓰려면 `TEST_DB_URL`.
 - API 키와 DB 비밀번호는 `src/main/resources/application-local.yml`(git 제외)에 둔다. 예시는 `application-local.yml.example`.
 

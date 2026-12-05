@@ -62,7 +62,8 @@ class DependencyScanFlowTest {
             }
             return result;
         });
-        String pom = Files.readString(Path.of("src/test/resources/fixtures/deps-maven/pom.xml"));
+        // Windows 에서 CRLF 로 받은 픽스처도 아래 "\n" 치환이 맞도록 줄바꿈을 맞춘다
+        String pom = Files.readString(Path.of("src/test/resources/fixtures/deps-maven/pom.xml")).replace("\r\n", "\n");
         Files.writeString(repo.resolve("pom.xml"), pom);
         String firstCommit = commit("첫 커밋");
         Project project = projectRepository.save(new Project("deps-history", repo.toString(), "java"));
