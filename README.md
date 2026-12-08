@@ -232,6 +232,7 @@ The architecture follows the dual graph + Planner/Worker design of [ARTEX](https
 | 16-11 | Flask blueprints built inside functions (cotcha-trail 0.28.0): `create_app()` factories, `construct_blueprint(...)` functions that return a blueprint, blueprints passed to a function that adds routes, and routes inside `if`/`try`/`with` blocks. On changedetection.io the entry points went from 13 to 126 and entry point → sink paths from 19 to 222. The Docker image now builds with the same engine tag as `build.gradle` (a test fails when they differ) | ✅ Done |
 | 16-12 | Second benchmark app: `benchmark/flask-app`, a Flask notes app whose blueprints are built inside functions (9 vulnerabilities, 9 safe look-alikes: SQL, command, path, SSRF, pickle, template injection, open redirect, XSS, weak random). `BenchmarkSinkTest` checks both apps, `run.py --bench flask-app` scores the LLM on it, and the test task now reruns when `benchmark/` or the Dockerfile changes | ✅ Done |
 | 16-13 | Django and FastAPI routes that real projects lost (cotcha-trail 0.29.0): unknown sub-path prefixes such as `path(settings.BASE_PATH, include(...))`, custom DRF routers, `*router.urls`, `ModelViewSet[Model]`, wrapped `as_view()`, imported pattern lists, `urlpatterns` changed inside `if`; FastAPI prefixes and `Depends` through every level of `include_router`, `mount`, `APIRouter` subclasses, prefixes from settings objects. Entry points: healthchecks 1 → 177, netbox 0 → 936, paperless-ngx 38 → 181, mealie 217 → 294 | ✅ Done |
+| 16-14 | Django auth hints without mixin noise (cotcha-trail 0.29.1): class-based views keep only mixins whose names point at access control (`LoginRequiredMixin`, `PermissionRequiredMixin`, `ObjectPermissionMixin` ...), not `ETagMixin`/`BulkUpdateMixin` | ✅ Done |
 
 ---
 
@@ -928,6 +929,7 @@ cotcha-net는 저장소 소스코드를 정적으로 파싱해 **코드 그래�
 | 16-11 | 함수 안에서 만든 Flask 블루프린트 (cotcha-trail 0.28.0): `create_app()` 팩터리, 블루프린트를 돌려주는 `construct_blueprint(...)` 함수, 라우트를 다는 함수에 인자로 넘긴 블루프린트, `if`·`try`·`with` 블록 안의 라우트. changedetection.io 에서 진입점 13 → 126개, 진입점 → 위험 지점 경로 19 → 222개. Docker 이미지도 `build.gradle` 과 같은 엔진 태그로 빌드한다(다르면 테스트가 실패) | ✅ 완료 |
 | 16-12 | 두 번째 벤치마크 앱: 함수 안에서 블루프린트를 만드는 Flask 노트 앱 `benchmark/flask-app` (취약점 9개, 안전한 함정 9개: SQL, 명령, 경로, SSRF, pickle, 템플릿 주입, 오픈 리다이렉트, XSS, 약한 난수). `BenchmarkSinkTest` 가 두 앱을 다 보고, `run.py --bench flask-app` 으로 LLM 을 채점한다. `benchmark/` 나 Dockerfile 을 고치면 테스트가 다시 돈다 | ✅ 완료 |
 | 16-13 | 실제 프로젝트에서 빠지던 Django·FastAPI 라우트 (cotcha-trail 0.29.0): `path(settings.BASE_PATH, include(...))` 같은 하위 경로 접두사, 커스텀 DRF 라우터, `*router.urls`, `ModelViewSet[Model]`, 감싼 `as_view()`, 다른 모듈의 패턴 목록, `if` 안에서 바꾼 `urlpatterns`. FastAPI 는 `include_router` 를 몇 단계 거쳐도 접두사와 `Depends` 를 쌓고, `mount`, `APIRouter` 하위 클래스, 설정 객체로 만든 접두사를 푼다. 진입점: healthchecks 1 → 177, netbox 0 → 936, paperless-ngx 38 → 181, mealie 217 → 294 | ✅ 완료 |
+| 16-14 | Mixin 잡음 없는 Django 인증 단서 (cotcha-trail 0.29.1): 클래스 뷰는 이름이 접근 제어를 가리키는 Mixin(`LoginRequiredMixin`, `PermissionRequiredMixin`, `ObjectPermissionMixin` 등)만 남기고 `ETagMixin`·`BulkUpdateMixin` 은 뺀다 | ✅ 완료 |
 
 ---
 
