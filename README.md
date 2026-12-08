@@ -230,6 +230,7 @@ The architecture follows the dual graph + Planner/Worker design of [ARTEX](https
 | 16-9 | Node.js on a real app (cotcha-trail 0.23.0–0.25.1, OWASP Juice Shop): handler factories, path-scoped middleware as guards, finale-rest generated routes, `app.use` static/terminal routes as entry points, middleware registration order (also across router mounts). The planner and worker now check operational endpoints (metrics, logs, config, directory listings, backups/keys, debug pages and API docs) for missing authentication (CWE-200/306/548), redirect allow-lists for bypassable checks and stale entries (CWE-601), and passkey/OTP/OAuth steps (credential bound to the session user, session only after a verified signature) | ✅ Done |
 | 16-10 | Network listeners and backdoors (cotcha-trail 0.26.0–0.27.0, including ports opened by Dockerfile, docker-compose and Terraform as `EXPOSED_PORT`): sockets opened outside the web framework and remote debuggers as `LISTENER` sinks, reverse-shell traces as `BACKDOOR` sinks, in every backend language. The planner adds an item per listener and a search for hidden auth bypasses (magic headers, master passwords, unused routes); the worker records them as CWE-912/489/506 | ✅ Done |
 | 16-11 | Flask blueprints built inside functions (cotcha-trail 0.28.0): `create_app()` factories, `construct_blueprint(...)` functions that return a blueprint, blueprints passed to a function that adds routes, and routes inside `if`/`try`/`with` blocks. On changedetection.io the entry points went from 13 to 126 and entry point → sink paths from 19 to 222. The Docker image now builds with the same engine tag as `build.gradle` (a test fails when they differ) | ✅ Done |
+| 16-12 | Second benchmark app: `benchmark/flask-app`, a Flask notes app whose blueprints are built inside functions (9 vulnerabilities, 9 safe look-alikes: SQL, command, path, SSRF, pickle, template injection, open redirect, XSS, weak random). `BenchmarkSinkTest` checks both apps, `run.py --bench flask-app` scores the LLM on it, and the test task now reruns when `benchmark/` or the Dockerfile changes | ✅ Done |
 
 ---
 
@@ -474,7 +475,7 @@ The code graph must be built first. `paths` returns 400 if there is not a single
 - `CodeGraphReindexTest` copies the sample app to a temporary folder, edits and deletes files, and checks rebuilding (node ids kept, anchors preserved, removed nodes cleaned up). Requires PostgreSQL.
 - `AnalysisFlowTest` uses a fake `AgentLoop` that calls the tools directly instead of real Claude, and checks the flow task creation → distribution → recording facts and findings → verification verdicts (confirmed, false positive, no verdict submitted) → job end, plus the Worker and Verifier tool sets and re-running verification. It needs no API key but needs PostgreSQL.
 - `PlannerFlowTest` checks the LLM planning flow the same way: planning round 1 (path tasks + authorization checks without paths, DEPENDS_ON, rejecting duplicates and invalid nodes) → Worker execution order → round 2 (reading conclusions with get_plan, follow-ups, rejecting going over the limit, finish_planning) → round 3 skipped, and cascading failure when a prerequisite fails.
-- **Benchmark (evaluation harness)**: [`benchmark/`](benchmark/README.md) has a small shop app with 11 real vulnerabilities and 10 safe look-alikes, and an answer key kept outside the app folder. `BenchmarkSinkTest` (no DB, runs in CI) checks that every item becomes a sink reachable from its entry point. To measure the LLM itself (recall, precision, trap false positives and whether repeated runs agree), start the server with an API key and run `python benchmark/run.py --runs 3`; `benchmark/score.py` also scores SARIF exported from the Claude Code plugin.
+- **Benchmark (evaluation harness)**: [`benchmark/`](benchmark/README.md) has a small Spring shop app (11 real vulnerabilities, 10 safe look-alikes) and a Flask notes app with factory-built blueprints (9 and 9), each with an answer key kept outside the app folder. `BenchmarkSinkTest` (no DB, runs in CI) checks that every item becomes a sink reachable from its entry point. To measure the LLM itself (recall, precision, trap false positives and whether repeated runs agree), start the server with an API key and run `python benchmark/run.py --runs 3` (`--bench flask-app` for the Flask app); `benchmark/score.py` also scores SARIF exported from the Claude Code plugin.
 - **Adding a tool**: create a `@Component` implementing `agent/tool/AgentTool`, and add its name to the tool list of each role that uses it (`AnalysisService.WORKER_TOOLS` / `PLANNER_TOOLS`, `VerificationService.VERIFIER_TOOLS`). For invalid input, throw `ToolInputException`; it is passed to Claude as an error so it can retry.
 - **Adding a sink rule**: add `rule(type FQN, category, CWE, methods...)` to `RULES` in cotcha-trail `rules/SinkRules.java`, release a new version and bump the dependency in `build.gradle`. Write constructors as the method name `<init>`. Put a new category in `CATEGORY_ORDER` (investigation priority) too.
 - **Adding an entry point kind**: extend cotcha-trail `java/EntryPointDetector.java`.
@@ -621,7 +622,7 @@ cotcha-net/
 ├── Dockerfile, docker-compose.yml, .env.example    One-click Docker Compose setup
 ├── .github/workflows/docker-compose.yml            Checks the Docker setup on GitHub Actions
 ├── .github/workflows/test.yml                      Runs the tests on GitHub Actions (PostgreSQL, benchmark scoring)
-├── benchmark/                                      evaluation harness: shop-app (answer key outside), score.py, run.py
+├── benchmark/                                      evaluation harness: shop-app, flask-app (answer keys outside), score.py, run.py
 ├── src/main/java/com/codeagent/
 │   ├── CodeAgentApplication.java                    entry point
 │   ├── project/                                     repositories under analysis (Project), analysis jobs (AnalysisJob)
@@ -924,6 +925,7 @@ cotcha-net는 저장소 소스코드를 정적으로 파싱해 **코드 그래�
 | 16-9 | 실제 앱으로 본 Node.js (cotcha-trail 0.23.0~0.25.1, OWASP Juice Shop): 처리기를 만드는 함수, 경로 지정 미들웨어를 guards 로, finale-rest 가 만드는 라우트, `app.use` 정적·끝점 경로를 진입점으로, 미들웨어 등록 순서(마운트를 거쳐도). 계획·실행 담당이 운영용 엔드포인트(지표, 로그, 설정, 디렉터리 목록, 백업·키, 디버그 페이지·API 문서)의 인증 누락(CWE-200/306/548)과 리다이렉트 허용 목록의 우회되는 검사·더는 쓰지 않는 항목(CWE-601), passkey·OTP·OAuth 단계(자격 증명은 세션 사용자에게, 서명 검증이 성공했을 때만 세션)를 본다 | ✅ 완료 |
 | 16-10 | 네트워크 리스너·뒷문 (cotcha-trail 0.26.0~0.27.0, Dockerfile·docker-compose·Terraform 이 연 포트를 `EXPOSED_PORT` 로 포함): 모든 백엔드 언어에서 웹 프레임워크 밖에 여는 소켓·원격 디버거를 `LISTENER`, 리버스 셸 흔적을 `BACKDOOR` 위험 지점으로. 계획 담당이 리스너마다 할 일과 숨은 인증 우회(특정 헤더, 마스터 비밀번호, 아무도 안 쓰는 라우트) 찾기를 만들고, 실행 담당이 CWE-912/489/506 으로 기록한다 | ✅ 완료 |
 | 16-11 | 함수 안에서 만든 Flask 블루프린트 (cotcha-trail 0.28.0): `create_app()` 팩터리, 블루프린트를 돌려주는 `construct_blueprint(...)` 함수, 라우트를 다는 함수에 인자로 넘긴 블루프린트, `if`·`try`·`with` 블록 안의 라우트. changedetection.io 에서 진입점 13 → 126개, 진입점 → 위험 지점 경로 19 → 222개. Docker 이미지도 `build.gradle` 과 같은 엔진 태그로 빌드한다(다르면 테스트가 실패) | ✅ 완료 |
+| 16-12 | 두 번째 벤치마크 앱: 함수 안에서 블루프린트를 만드는 Flask 노트 앱 `benchmark/flask-app` (취약점 9개, 안전한 함정 9개: SQL, 명령, 경로, SSRF, pickle, 템플릿 주입, 오픈 리다이렉트, XSS, 약한 난수). `BenchmarkSinkTest` 가 두 앱을 다 보고, `run.py --bench flask-app` 으로 LLM 을 채점한다. `benchmark/` 나 Dockerfile 을 고치면 테스트가 다시 돈다 | ✅ 완료 |
 
 ---
 
@@ -1168,7 +1170,7 @@ curl -X POST localhost:8080/api/projects/1/analyses -H "Content-Type: applicatio
 - `CodeGraphReindexTest`는 예제 앱을 임시 폴더에 복사해서 파일을 고치고 지우며 다시 만들기를 검증한다 (노드 id 유지, 연결점 보존, 사라진 노드 정리). PostgreSQL이 필요하다.
 - `AnalysisFlowTest`는 실제 Claude 대신 가짜 `AgentLoop`가 도구를 직접 호출해서 할 일 생성 → 배분 → 사실·발견 기록 → 검증 판정(확정·오탐·판정 미제출) → 작업 종료 흐름과, Worker·Verifier 도구 구성, 검증 재실행을 검증한다. API 키는 필요 없지만 PostgreSQL이 필요하다.
 - `PlannerFlowTest`는 같은 방식으로 LLM 계획 흐름을 검증한다: 계획 1회차(경로 할 일 + 경로 없는 권한 점검, DEPENDS_ON, 중복·잘못된 노드 거절) → Worker 실행 순서 → 2회차(get_plan 으로 결론 확인, 보완, 상한 초과 거절, finish_planning) → 3회차 생략, 선행 할 일 실패 시 연쇄 실패 처리.
-- **벤치마크 (평가 하네스)**: [`benchmark/`](benchmark/README.md)에 진짜 취약점 11개와 안전한 함정 10개를 섞은 작은 쇼핑몰과, 앱 폴더 밖에 둔 정답 파일이 있다. `BenchmarkSinkTest`(DB 없이, CI 에서 돈다)는 모든 항목이 위험 지점이 되고 진입점에서 이어지는지 확인한다. LLM 자체의 성능(재현율, 정밀도, 함정 오탐, 여러 번 돌려도 같은 결론인지)은 API 키를 넣고 서버를 띄운 뒤 `python benchmark/run.py --runs 3` 으로 잰다. Claude Code 플러그인에서 받은 SARIF 도 `benchmark/score.py` 로 채점할 수 있다.
+- **벤치마크 (평가 하네스)**: [`benchmark/`](benchmark/README.md)에 작은 Spring 쇼핑몰(진짜 취약점 11개, 안전한 함정 10개)과 함수 안에서 블루프린트를 만드는 Flask 노트 앱(9개, 9개)이 있고, 정답 파일은 각각 앱 폴더 밖에 둔다. `BenchmarkSinkTest`(DB 없이, CI 에서 돈다)는 모든 항목이 위험 지점이 되고 진입점에서 이어지는지 확인한다. LLM 자체의 성능(재현율, 정밀도, 함정 오탐, 여러 번 돌려도 같은 결론인지)은 API 키를 넣고 서버를 띄운 뒤 `python benchmark/run.py --runs 3` 으로 잰다(Flask 앱은 `--bench flask-app`). Claude Code 플러그인에서 받은 SARIF 도 `benchmark/score.py` 로 채점할 수 있다.
 - **도구 추가**: `agent/tool/AgentTool`을 구현한 `@Component`를 만들고, 쓸 역할의 도구 목록(`AnalysisService.WORKER_TOOLS` / `PLANNER_TOOLS`, `VerificationService.VERIFIER_TOOLS`)에 이름을 넣는다. 잘못된 입력은 `ToolInputException`을 던지면 Claude에게 오류로 전달되어 다시 시도하게 된다.
 - **위험 지점 규칙 추가**: cotcha-trail 의 `rules/SinkRules.java` `RULES`에 `rule(타입 FQN, 분류, CWE, 메서드...)`를 추가하고, 새 버전을 배포한 뒤 `build.gradle` 의존 버전을 올린다. 생성자는 메서드 이름 `<init>`으로 적는다. 새 분류면 `CATEGORY_ORDER`(조사 우선순위)에도 넣는다.
 - **진입점 종류 추가**: cotcha-trail 의 `java/EntryPointDetector.java`를 확장한다.
@@ -1315,7 +1317,7 @@ cotcha-net/
 ├── Dockerfile, docker-compose.yml, .env.example    Docker Compose 원클릭 실행
 ├── .github/workflows/docker-compose.yml            GitHub Actions 로 Docker 실행 확인
 ├── .github/workflows/test.yml                      GitHub Actions 로 테스트 (PostgreSQL, 벤치마크 채점)
-├── benchmark/                                      평가 하네스: shop-app(정답은 밖에), score.py, run.py
+├── benchmark/                                      평가 하네스: shop-app, flask-app(정답은 밖에), score.py, run.py
 ├── src/main/java/com/codeagent/
 │   ├── CodeAgentApplication.java                    진입점
 │   ├── project/                                     분석 대상 저장소(Project), 분석 작업(AnalysisJob)

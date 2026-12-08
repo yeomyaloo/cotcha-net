@@ -6,6 +6,7 @@
     ./gradlew bootRun                                  # 다른 터미널에서 서버 실행
     python benchmark/run.py --runs 3                   # LLM 계획, 3번
     python benchmark/run.py --runs 3 --planner paths   # 경로 계획
+    python benchmark/run.py --bench flask-app --runs 3 # Flask 앱
 
 결과는 benchmark/results/<시각>/ 에 run-N.sarif, run-N.job.json, score.json 으로 남는다 (git 제외).
 """
@@ -64,18 +65,21 @@ def wait(base, job_id, timeout_minutes):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="cotcha-net 로 벤치마크 앱을 여러 번 분석하고 채점한다")
     parser.add_argument("--base-url", default="http://localhost:8080")
-    parser.add_argument("--app", default=str(HERE / "shop-app"), help="분석할 벤치마크 앱 폴더")
-    parser.add_argument("--expected", default=str(HERE / "shop-app.expected.json"))
+    parser.add_argument("--bench", default="shop-app", choices=["shop-app", "flask-app"],
+                        help="벤치마크 앱 (benchmark/<이름>/ 과 benchmark/<이름>.expected.json)")
+    parser.add_argument("--app", help="분석할 벤치마크 앱 폴더 (기본 benchmark/<bench>)")
+    parser.add_argument("--expected", help="정답 파일 (기본 benchmark/<bench>.expected.json)")
     parser.add_argument("--runs", type=int, default=3, help="같은 앱을 몇 번 분석할지 (일관성을 재려면 2 이상)")
     parser.add_argument("--planner", choices=["llm", "paths"], default="llm")
-    parser.add_argument("--max-intentions", type=int, default=25, help="할 일 상한 (벤치마크 위험 지점이 21개라 그 이상 권장)")
+    parser.add_argument("--max-intentions", type=int, default=25, help="할 일 상한 (위험 지점이 shop-app 21개, flask-app 18개라 그 이상 권장)")
     parser.add_argument("--budget-tokens", type=int, default=3_000_000)
     parser.add_argument("--timeout-minutes", type=int, default=60)
     parser.add_argument("--out", help="결과 폴더 (기본 benchmark/results/<시각>)")
     args = parser.parse_args(argv)
 
     base = args.base_url.rstrip("/")
-    app = Path(args.app).resolve()
+    app = Path(args.app or HERE / args.bench).resolve()
+    expected = args.expected or str(HERE / f"{args.bench}.expected.json")
     out = Path(args.out) if args.out else HERE / "results" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
 
@@ -98,7 +102,7 @@ def main(argv=None):
             print(f"  작업 #{job['id']} 실패: {job.get('error')}", file=sys.stderr)
 
     print()
-    return score.main([args.expected, *sarifs, "--json", str(out / "score.json")])
+    return score.main([expected, *sarifs, "--json", str(out / "score.json")])
 
 
 if __name__ == "__main__":

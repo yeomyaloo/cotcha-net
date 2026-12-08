@@ -63,4 +63,9 @@ tasks.named('test') {
 	useJUnitPlatform()
 	// 테스트는 개발 DB 대신 codeagent_test 스키마를 쓴다 (src/test/resources/application-test.yml)
 	systemProperty 'spring.profiles.active', 'test'
+	// BenchmarkSinkTest 가 읽는 벤치마크 앱과 정답 파일. 이걸 고치면 테스트가 다시 돌아야 한다 (결과 폴더는 제외)
+	inputs.files(fileTree('benchmark') { exclude 'results/**', '**/__pycache__/**' })
+		.withPropertyName('benchmark').withPathSensitivity(PathSensitivity.RELATIVE)
+	// Dockerfile 의 엔진 태그도 DockerfileEngineVersionTest 가 본다
+	inputs.file('Dockerfile').withPropertyName('dockerfile').withPathSensitivity(PathSensitivity.RELATIVE)
 }

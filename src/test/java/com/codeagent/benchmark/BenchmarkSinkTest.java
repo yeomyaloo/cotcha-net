@@ -4,8 +4,8 @@ import com.codeagent.core.model.CodeEdgeKind;
 import com.codeagent.core.model.CodeNodeKind;
 import com.codeagent.core.CodeGraphEngine;
 import com.codeagent.core.model.CodeGraphDraft;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -16,83 +16,98 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 평가 벤치마크(benchmark/)의 정해진 부분. LLM 없이 코드 그래프만 본다.
- * 정답 파일의 취약점과 함정이 모두 위험 지점으로 잡히고(조사 대상에 오르고), 진입점에서 이어지는지 확인한다.
+ * 벤치마크 앱마다(Spring 쇼핑몰, 팩터리 블루프린트 Flask 앱) 정답 파일의 취약점과 함정이 모두 위험 지점으로 잡히고
+ * (조사 대상에 오르고), 진입점에서 이어지는지 확인한다.
  * LLM 이 취약점을 찾을 수 있는지는 benchmark/run.py 와 score.py 로 따로 잰다.
  */
 class BenchmarkSinkTest {
 
-    private static final Path APP = Path.of("benchmark/shop-app");
-    private static final Path EXPECTED = Path.of("benchmark/shop-app.expected.json");
+    /** 앱 이름 → 분석 결과. 앱마다 한 번만 분석한다 */
+    private static final Map<String, Bench> BENCHES = new ConcurrentHashMap<>();
 
-    private static CodeGraphDraft draft;
-    private static JsonNode expected;
-
-    @BeforeAll
-    static void build() throws Exception {
-        CodeGraphEngine.Result analyzed = CodeGraphEngine.analyze(APP);
-        assertThat(analyzed.parseErrors()).isEmpty();
-        draft = analyzed.draft();
-        expected = JsonMapper.builder().build().readTree(Files.readString(EXPECTED));
+    private record Bench(Path app, CodeGraphDraft draft, JsonNode expected) {
     }
 
-    @Test
-    void 정답의_취약점과_함정이_모두_위험_지점으로_잡히고_다른_것은_없다() {
+    private static Bench bench(String name) {
+        return BENCHES.computeIfAbsent(name, n -> {
+            try {
+                Path app = Path.of("benchmark", n);
+                CodeGraphEngine.Result analyzed = CodeGraphEngine.analyze(app);
+                assertThat(analyzed.parseErrors()).as(n).isEmpty();
+                JsonNode expected = JsonMapper.builder().build().readTree(Files.readString(Path.of("benchmark", n + ".expected.json")));
+                return new Bench(app, analyzed.draft(), expected);
+            } catch (Exception e) {
+                throw new IllegalStateException(n + " 벤치마크를 읽지 못함", e);
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"shop-app", "flask-app"})
+    void 정답의_취약점과_함정이_모두_위험_지점으로_잡히고_다른_것은_없다(String name) {
+        Bench bench = bench(name);
         List<String> answer = new ArrayList<>();
-        for (JsonNode item : items()) {
+        for (JsonNode item : items(bench)) {
             answer.add(item.path("file").asString() + ":" + item.path("sinkLine").asInt() + " " + item.path("category").asString());
         }
-        List<String> sinks = draft.nodes().stream()
+        List<String> sinks = bench.draft().nodes().stream()
                 .filter(n -> n.kind() == CodeNodeKind.SINK)
                 .map(n -> n.filePath() + ":" + n.startLine() + " " + n.props().get("category"))
                 .toList();
 
-        assertThat(sinks).containsExactlyInAnyOrderElementsOf(answer);
+        assertThat(sinks).as(name).containsExactlyInAnyOrderElementsOf(answer);
     }
 
-    @Test
-    void 정답의_취약점은_적힌_진입점에서_이어진다() {
-        for (JsonNode vuln : expected.path("vulnerabilities")) {
+    @ParameterizedTest
+    @ValueSource(strings = {"shop-app", "flask-app"})
+    void 정답의_취약점은_적힌_진입점에서_이어진다(String name) {
+        Bench bench = bench(name);
+        for (JsonNode vuln : bench.expected().path("vulnerabilities")) {
             if (vuln.path("entryPoint").isNull()) {
                 continue;
             }
             String[] entry = vuln.path("entryPoint").asString().split(" ", 2);
             String sink = vuln.path("file").asString() + ":" + vuln.path("sinkLine").asInt();
-            assertThat(reachableSinks(entry[0], entry[1])).as(vuln.path("id").asString()).contains(sink);
+            assertThat(reachableSinks(bench.draft(), entry[0], entry[1])).as(vuln.path("id").asString()).contains(sink);
         }
     }
 
-    @Test
-    void 정답_파일이_올바르다() {
+    @ParameterizedTest
+    @ValueSource(strings = {"shop-app", "flask-app"})
+    void 정답_파일이_올바르다(String name) {
+        Bench bench = bench(name);
         Set<String> ids = new HashSet<>();
-        for (JsonNode item : items()) {
+        for (JsonNode item : items(bench)) {
             String id = item.path("id").asString();
             assertThat(ids.add(id)).as("id 중복: " + id).isTrue();
-            assertThat(Files.isRegularFile(APP.resolve(item.path("file").asString()))).as(id).isTrue();
+            assertThat(Files.isRegularFile(bench.app().resolve(item.path("file").asString()))).as(id).isTrue();
             int start = item.path("lines").get(0).asInt();
             int end = item.path("lines").get(1).asInt();
             assertThat(item.path("sinkLine").asInt()).as(id).isBetween(start, end);
         }
-        for (JsonNode vuln : expected.path("vulnerabilities")) {
+        for (JsonNode vuln : bench.expected().path("vulnerabilities")) {
             assertThat(vuln.path("cwe").isArray() && !vuln.path("cwe").isEmpty()).as(vuln.path("id").asString()).isTrue();
         }
         // 분석 대상 폴더 안에 정답이나 힌트가 없어야 LLM 이 답을 베끼지 못한다
-        assertThat(APP.resolve("expected.json")).doesNotExist();
+        assertThat(bench.app().resolve("expected.json")).doesNotExist();
     }
 
-    private static List<JsonNode> items() {
+    private static List<JsonNode> items(Bench bench) {
         List<JsonNode> items = new ArrayList<>();
-        expected.path("vulnerabilities").forEach(items::add);
-        expected.path("safe").forEach(items::add);
+        bench.expected().path("vulnerabilities").forEach(items::add);
+        bench.expected().path("safe").forEach(items::add);
         return items;
     }
 
-    private static List<String> reachableSinks(String httpMethod, String path) {
+    private static List<String> reachableSinks(CodeGraphDraft draft, String httpMethod, String path) {
         String entry = draft.nodes().stream()
                 .filter(n -> n.kind() == CodeNodeKind.ENTRY_POINT
                         && httpMethod.equals(n.props().get("httpMethod")) && path.equals(n.props().get("path")))
