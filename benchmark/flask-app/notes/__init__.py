@@ -2,7 +2,7 @@ import os
 
 from flask import Blueprint, Flask, abort, request, session
 
-from .blueprints import admin, files, notes, share
+from .blueprints import admin, files, hooks, notes, share
 from .store import Store
 
 
@@ -20,6 +20,7 @@ def create_app():
 
     app.register_blueprint(notes.construct_blueprint(store), url_prefix="/notes")
     app.register_blueprint(files.construct_blueprint(store), url_prefix="/files")
+    app.register_blueprint(hooks.construct_blueprint(store), url_prefix="/hooks")
     app.register_blueprint(share.construct_blueprint(store), url_prefix="/s")
 
     admin_bp = Blueprint("admin", __name__)

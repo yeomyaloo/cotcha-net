@@ -71,7 +71,7 @@ def main(argv=None):
     parser.add_argument("--expected", help="정답 파일 (기본 benchmark/<bench>.expected.json)")
     parser.add_argument("--runs", type=int, default=3, help="같은 앱을 몇 번 분석할지 (일관성을 재려면 2 이상)")
     parser.add_argument("--planner", choices=["llm", "paths"], default="llm")
-    parser.add_argument("--max-intentions", type=int, default=25, help="할 일 상한 (위험 지점이 shop-app 21개, flask-app 18개라 그 이상 권장)")
+    parser.add_argument("--max-intentions", type=int, default=25, help="할 일 상한 (위험 지점이 shop-app 21개, flask-app 20개라 그 이상 권장)")
     parser.add_argument("--budget-tokens", type=int, default=3_000_000)
     parser.add_argument("--timeout-minutes", type=int, default=60)
     parser.add_argument("--out", help="결과 폴더 (기본 benchmark/results/<시각>)")

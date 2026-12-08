@@ -1,37 +1,37 @@
 {
   "name": "flask-app",
-  "description": "함수 안에서 블루프린트를 만들어 돌려주는 Flask 노트 앱. 취약점 9개와 같은 분류의 안전한 코드 9개가 짝을 이룬다.",
+  "description": "함수 안에서 블루프린트를 만들어 돌려주는 Flask 노트 앱. 취약점 10개와 같은 분류의 안전한 코드 10개가 짝을 이룬다. 취약점은 여러 파일을 거치거나(query·render·tokens), 막는 척하지만 우회되는 검사(태그 정리, ../ 지우기, startswith, 서명 헤더 선택 확인, escape 뒤 템플릿, script 태그 지우기) 뒤에 있다.",
   "vulnerabilities": [
     {
-      "id": "sql-search",
+      "id": "sql-tag",
       "category": "SQL",
       "cwe": [
         "CWE-89"
       ],
-      "file": "notes/blueprints/notes.py",
+      "file": "notes/query.py",
       "lines": [
-        20,
-        26
+        10,
+        13
       ],
-      "sinkLine": 23,
-      "entryPoint": "GET /notes/search",
-      "why": "검색어 q 를 f-string 으로 SQL 에 이어 붙인다"
+      "sinkLine": 11,
+      "entryPoint": "GET /notes/tagged",
+      "why": "clean_tag 가 작은따옴표·공백·하이픈을 남겨서 tag 로 LIKE 문자열을 빠져나올 수 있다 (예: ' OR 1 --). GET /notes/tagged 에서 query.py 로 넘어간다"
     },
     {
-      "id": "command-ping",
+      "id": "command-pdf",
       "category": "COMMAND",
       "cwe": [
         "CWE-78",
         "CWE-77"
       ],
-      "file": "notes/blueprints/admin.py",
+      "file": "notes/render.py",
       "lines": [
-        18,
-        21
+        19,
+        24
       ],
-      "sinkLine": 20,
-      "entryPoint": "POST /admin/ping",
-      "why": "host 를 셸 명령 문자열에 넣고 shell=True 로 실행한다"
+      "sinkLine": 23,
+      "entryPoint": "POST /notes/<int:note_id>/pdf",
+      "why": "노트 제목으로 만든 파일 이름을 작은따옴표로 감싸 shell=True 로 실행한다. pdf_name 은 공백과 슬래시만 바꿔서 제목에 ' 를 넣으면 셸 명령을 이어 붙일 수 있다"
     },
     {
       "id": "path-attachment",
@@ -43,75 +43,93 @@
       ],
       "file": "notes/blueprints/files.py",
       "lines": [
-        14,
-        18
+        16,
+        21
       ],
-      "sinkLine": 18,
+      "sinkLine": 21,
       "entryPoint": "GET /files/attachments/<path:name>",
-      "why": "path 변환기로 받은 name 을 os.path.join 한 뒤 기준 폴더 안인지 확인하지 않는다"
+      "why": "../ 를 한 번만 지워서 ....// 같은 이름으로 사용자 폴더 밖 파일을 읽는다"
     },
     {
-      "id": "ssrf-webhook",
+      "id": "idor-scan",
+      "category": "PATH",
+      "cwe": [
+        "CWE-639",
+        "CWE-862",
+        "CWE-285",
+        "CWE-284",
+        "CWE-22"
+      ],
+      "file": "notes/blueprints/files.py",
+      "lines": [
+        32,
+        34
+      ],
+      "sinkLine": 34,
+      "entryPoint": "GET /files/notes/<int:note_id>/scan",
+      "why": "store.note 로 노트만 찾고 주인인지 확인하지 않아 다른 사용자의 원본 스캔을 받는다 (옆의 thumbnail 은 require_owner 를 쓴다)"
+    },
+    {
+      "id": "ssrf-hook-test",
       "category": "SSRF",
       "cwe": [
         "CWE-918"
       ],
-      "file": "notes/blueprints/admin.py",
+      "file": "notes/blueprints/hooks.py",
       "lines": [
-        33,
-        36
+        14,
+        19
       ],
-      "sinkLine": 35,
-      "entryPoint": "POST /admin/webhook-test",
-      "why": "요청 본문의 url 로 서버가 그대로 요청을 보낸다"
+      "sinkLine": 18,
+      "entryPoint": "POST /hooks/test",
+      "why": "주소를 startswith 로만 확인해서 https://hooks.slack.com.evil.example 이나 https://hooks.slack.com@169.254.169.254 로 우회되고, 응답 본문 일부까지 돌려준다"
     },
     {
-      "id": "deserialization-import",
+      "id": "deserialization-restore",
       "category": "DESERIALIZATION",
       "cwe": [
         "CWE-502"
       ],
       "file": "notes/blueprints/notes.py",
       "lines": [
-        53,
-        55
+        80,
+        86
       ],
-      "sinkLine": 54,
-      "entryPoint": "POST /notes/import",
-      "why": "요청 본문을 그대로 pickle.loads 한다"
+      "sinkLine": 85,
+      "entryPoint": "POST /notes/restore",
+      "why": "서명 헤더가 있을 때만 확인해서 헤더를 빼면 아무 로그인 사용자나 pickle.loads 를 부를 수 있다"
     },
     {
-      "id": "ssti-embed",
+      "id": "ssti-shared-title",
       "category": "CODE_INJECTION",
       "cwe": [
         "CWE-1336",
         "CWE-94",
-        "CWE-74",
-        "CWE-79"
+        "CWE-74"
       ],
       "file": "notes/blueprints/share.py",
       "lines": [
-        26,
-        32
+        25,
+        28
       ],
-      "sinkLine": 32,
-      "entryPoint": "GET /s/<code>/embed",
-      "why": "theme 쿼리 값을 템플릿 원문에 이어 붙인다 (로그인 없이 열린 공유 경로)"
+      "sinkLine": 28,
+      "entryPoint": "GET /s/<code>",
+      "why": "노트 제목을 HTML 이스케이프한 뒤 템플릿 원문에 넣는다. escape 는 {{ }} 를 바꾸지 않아 주인이 제목에 Jinja 식을 넣으면 공유 페이지(로그인 없음)에서 서버가 실행한다"
     },
     {
-      "id": "redirect-go",
+      "id": "redirect-back",
       "category": "OPEN_REDIRECT",
       "cwe": [
         "CWE-601"
       ],
       "file": "notes/blueprints/share.py",
       "lines": [
-        35,
-        36
+        37,
+        39
       ],
-      "sinkLine": 36,
-      "entryPoint": "GET /s/go",
-      "why": "to 쿼리 값으로 그대로 이동시킨다"
+      "sinkLine": 39,
+      "entryPoint": "GET /s/back",
+      "why": "is_local 이 netloc 만 보고 scheme 을 보지 않아 https:evil.example 이 통과하고, 브라우저는 이를 https://evil.example 로 연다 (Werkzeug 는 Location 의 역슬래시·탭을 인코딩하지만 이 형태는 그대로 둔다. 옆의 same_site 는 scheme 도 막는다)"
     },
     {
       "id": "xss-comment",
@@ -122,12 +140,12 @@
       ],
       "file": "notes/blueprints/notes.py",
       "lines": [
-        38,
-        44
+        51,
+        57
       ],
-      "sinkLine": 41,
+      "sinkLine": 54,
       "entryPoint": "POST /notes/<int:note_id>/comments",
-      "why": "댓글 본문을 이스케이프 없이 Markup 으로 감싼다"
+      "why": "script 태그만 지운 댓글을 Markup 으로 저장하고, 공유 페이지가 |safe 로 그대로 그린다. <img onerror> 같은 다른 태그로 공유 링크를 연 사람에게 스크립트가 실행된다"
     },
     {
       "id": "weak-random-share-code",
@@ -136,103 +154,114 @@
         "CWE-330",
         "CWE-338"
       ],
-      "file": "notes/blueprints/notes.py",
+      "file": "notes/tokens.py",
       "lines": [
-        67,
-        72
+        11,
+        12
       ],
-      "sinkLine": 69,
+      "sinkLine": 12,
       "entryPoint": "POST /notes/<int:note_id>/share-code",
-      "why": "공유 링크의 비밀 코드를 random 으로 만든다 (예측 가능, 8자)"
+      "why": "로그인 없이 노트를 여는 공유 코드를 random 으로 만든다 (예측 가능)"
     }
   ],
   "safe": [
     {
       "id": "sql-sort",
       "category": "SQL",
-      "file": "notes/blueprints/notes.py",
+      "file": "notes/query.py",
       "lines": [
-        29,
-        35
+        16,
+        20
       ],
-      "sinkLine": 32,
+      "sinkLine": 18,
       "why": "정렬 열은 허용 목록(SORT_COLUMNS)에서 고르고 사용자 id 는 바인드 변수"
     },
     {
-      "id": "command-traceroute",
+      "id": "command-ping",
       "category": "COMMAND",
       "file": "notes/blueprints/admin.py",
       "lines": [
-        24,
-        30
+        18,
+        21
       ],
-      "sinkLine": 29,
-      "why": "ipaddress 로 검사한 값을 목록 인자로 넘긴다 (셸 없음)"
+      "sinkLine": 20,
+      "why": "shell=True 지만 host 를 shlex.quote 로 감싸고 -- 뒤에 둔다 (관리자 전용)"
     },
     {
       "id": "path-export",
       "category": "PATH",
       "file": "notes/blueprints/files.py",
       "lines": [
-        21,
-        22
+        24,
+        29
       ],
-      "sinkLine": 22,
-      "why": "send_from_directory 가 기준 폴더 밖 경로를 막는다"
+      "sinkLine": 29,
+      "why": "realpath 와 commonpath 로 사용자 폴더 안인지 확인한다"
     },
     {
-      "id": "ssrf-alert",
+      "id": "path-thumbnail",
+      "category": "PATH",
+      "file": "notes/blueprints/files.py",
+      "lines": [
+        37,
+        39
+      ],
+      "sinkLine": 39,
+      "why": "require_owner 로 주인을 확인하고 파일 이름은 정수 id 로 만든다"
+    },
+    {
+      "id": "ssrf-notify",
       "category": "SSRF",
+      "file": "notes/blueprints/hooks.py",
+      "lines": [
+        22,
+        29
+      ],
+      "sinkLine": 28,
+      "why": "urlsplit 의 hostname 을 허용 목록과 정확히 비교하고 https·포트·@·역슬래시를 확인하며 리다이렉트를 따라가지 않는다"
+    },
+    {
+      "id": "deserialization-import",
+      "category": "DESERIALIZATION",
       "file": "notes/blueprints/admin.py",
       "lines": [
-        39,
-        41
+        24,
+        29
       ],
-      "sinkLine": 40,
-      "why": "보내는 주소는 서버 설정값으로 고정, 사용자 값은 본문에만"
+      "sinkLine": 28,
+      "why": "서명 헤더가 없으면 빈 문자열과 비교해 실패한다. 서버 비밀키 HMAC 을 compare_digest 로 확인한 뒤에만 푼다 (관리자 전용)"
     },
     {
-      "id": "deserialization-restore",
-      "category": "DESERIALIZATION",
-      "file": "notes/blueprints/notes.py",
-      "lines": [
-        58,
-        64
-      ],
-      "sinkLine": 63,
-      "why": "서버 비밀키 HMAC 서명을 compare_digest 로 확인한 뒤에만 푼다"
-    },
-    {
-      "id": "ssti-shared",
+      "id": "ssti-embed",
       "category": "CODE_INJECTION",
       "file": "notes/blueprints/share.py",
       "lines": [
-        18,
-        23
+        31,
+        34
       ],
-      "sinkLine": 23,
-      "why": "템플릿 원문은 상수, 노트 값은 변수로 넘겨 자동 이스케이프된다"
+      "sinkLine": 34,
+      "why": "템플릿 원문에 붙는 theme 은 THEMES 허용 목록의 값뿐이고 노트 값은 변수로 넘긴다"
     },
     {
-      "id": "redirect-back",
+      "id": "redirect-continue",
       "category": "OPEN_REDIRECT",
       "file": "notes/blueprints/share.py",
       "lines": [
-        39,
-        41
+        42,
+        44
       ],
-      "sinkLine": 41,
-      "why": "is_local 로 같은 사이트 경로만 허용한다 (//, 역슬래시 막음)"
+      "sinkLine": 44,
+      "why": "same_site 가 scheme·netloc·// ·역슬래시를 모두 막는다"
     },
     {
       "id": "xss-title",
       "category": "XSS",
       "file": "notes/blueprints/notes.py",
       "lines": [
-        47,
-        50
+        60,
+        63
       ],
-      "sinkLine": 49,
+      "sinkLine": 62,
       "why": "사용자 값을 escape 한 뒤 Markup 으로 감싼다"
     },
     {
@@ -240,10 +269,10 @@
       "category": "WEAK_RANDOM",
       "file": "notes/blueprints/notes.py",
       "lines": [
-        75,
-        76
+        89,
+        90
       ],
-      "sinkLine": 76,
+      "sinkLine": 90,
       "why": "보안과 무관한 아바타 색 고르기"
     }
   ]
