@@ -72,7 +72,7 @@ The architecture follows the dual graph + Planner/Worker design of [ARTEX](https
 - **Register by Git URL**: give the https URL of a public repository and the server shallow-clones only the latest commit into its working folder (`workspace/`). If the branch is omitted, the remote's default branch is used. The cloned branch and commit hash are recorded.
 - **Sync**: fetches the latest commit again from the same URL. Refused while an analysis job is running.
 - **Server protection**: so that this server cannot become a path into the internal network (SSRF), only `https` + allowed hosts (by default github.com, gitlab.com, bitbucket.org) + addresses that resolve to public IPs are accepted. The URL may not contain credentials, a port or a query.
-- **Cloned code is only read**: submodules are not fetched, and symlinks that could point outside the repository are deleted. If the size limit (default 500 MB) is exceeded, the clone is deleted and registration fails. File tools check the real path once more so files outside the repository cannot be read.
+- **Cloned code is only read**: submodules are not fetched, and symlinks that could point outside the repository are deleted. The size limit (default 500 MB) is measured on the *source bytes* the engine actually parses — `.git`, dependencies (`node_modules`, `vendor`, …), build output, assets, binaries and files over 2 MB are excluded — so large OSS repos whose bulk is dependencies and assets still load. If the source still exceeds the limit, the clone is deleted and registration fails. The limit does not apply to local-path registration. File tools check the real path once more so files outside the repository cannot be read.
 - **Register a local path**: for development, a folder path on the server's disk is also accepted. On a server shared by several people, turn it off with `allow-local-path: false`.
 
 ### Code graph construction (implemented)
@@ -373,7 +373,7 @@ Change these under `codeagent.workspace` in `application.yml`.
 |---|---|---|
 | `dir` | `./workspace` | Clone folder (excluded from git) |
 | `allowed-hosts` | `github.com, gitlab.com, bitbucket.org` | Hosts allowed for cloning. Add your company Git server here to use it |
-| `max-size-mb` | `500` | Repository size limit |
+| `max-size-mb` | `500` | Clone size limit, measured on parseable source bytes (deps/assets/binaries excluded); not applied to local paths |
 | `timeout-seconds` | `60` | Network connect and read timeout |
 | `allow-local-path` | `true` | Allow registering a folder path on the server's disk |
 
@@ -771,7 +771,7 @@ cotcha-net는 저장소 소스코드를 정적으로 파싱해 **코드 그래�
 - **Git 주소로 등록**: 공개 저장소의 https 주소를 주면 서버의 작업 폴더(`workspace/`)에 최신 커밋 하나만 얕게 클론한다. 브랜치를 생략하면 원격 저장소의 기본 브랜치를 쓰고, 받은 브랜치와 커밋 해시를 기록한다.
 - **동기화**: 같은 주소에서 최신 커밋을 다시 받는다. 분석 작업이 진행 중이면 거부한다.
 - **서버 보호**: 이 서버가 내부망을 찌르는 통로(SSRF)가 되지 않도록 `https` + 허용 호스트(기본 github.com, gitlab.com, bitbucket.org) + 공인 IP로 풀리는 주소만 받는다. 주소에 계정 정보·포트·쿼리를 넣을 수 없다.
-- **받은 코드는 읽기만**: 서브모듈은 받지 않고, 저장소 밖을 가리킬 수 있는 심볼릭 링크는 지운다. 크기 상한(기본 500MB)을 넘으면 지우고 실패 처리한다. 파일 도구도 실제 경로로 한 번 더 검사해 저장소 밖 파일을 읽지 못하게 한다.
+- **받은 코드는 읽기만**: 서브모듈은 받지 않고, 저장소 밖을 가리킬 수 있는 심볼릭 링크는 지운다. 크기 상한(기본 500MB)은 디스크 전체가 아니라 엔진이 실제로 파싱할 *소스 바이트* 기준으로 잰다 — `.git`·의존성(`node_modules`·`vendor` 등)·빌드 산출물·에셋·바이너리·2MB 초과 파일은 제외하므로, 용량 대부분이 의존성·에셋인 대형 OSS도 로드된다. 그래도 소스가 상한을 넘으면 지우고 실패 처리한다. 로컬 경로 등록에는 적용하지 않는다. 파일 도구도 실제 경로로 한 번 더 검사해 저장소 밖 파일을 읽지 못하게 한다.
 - **로컬 경로 등록**: 개발용으로 서버 디스크의 폴더 경로도 받는다. 여러 사람이 쓰는 서버라면 `allow-local-path: false`로 끈다.
 
 ### 코드 그래프 생성 (구현됨)
@@ -1072,7 +1072,7 @@ API 키·비밀번호 같은 비밀 값은 `application.yml`에 **자리만** �
 |---|---|---|
 | `dir` | `./workspace` | 클론하는 폴더 (git 제외) |
 | `allowed-hosts` | `github.com, gitlab.com, bitbucket.org` | 클론을 허용하는 호스트. 사내 Git 서버를 쓰려면 여기에 추가 |
-| `max-size-mb` | `500` | 저장소 크기 상한 |
+| `max-size-mb` | `500` | 클론 크기 상한, 파싱할 소스 바이트 기준(의존성·에셋·바이너리 제외). 로컬 경로엔 미적용 |
 | `timeout-seconds` | `60` | 네트워크 연결·읽기 제한 시간 |
 | `allow-local-path` | `true` | 서버 디스크 폴더 경로로 등록 허용 |
 

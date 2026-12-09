@@ -89,6 +89,46 @@ class GitClonerTest {
         assertThat(target).doesNotExist();
     }
 
+    private static void write(Path file, String content) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
+    }
+
+    @Test
+    void 소스_바이트는_의존성_에셋_대용량_파일을_뺀다() throws IOException {
+        Path repo = Files.createDirectories(temp.resolve("sized"));
+        // 소스 100바이트
+        write(repo.resolve("src/App.java"), "x".repeat(100));
+        // 제외 대상들
+        write(repo.resolve("vendor/lib.php"), "y".repeat(10_000));
+        write(repo.resolve("node_modules/dep.js"), "z".repeat(10_000));
+        write(repo.resolve(".git/objects/blob"), "g".repeat(10_000));
+        write(repo.resolve("public/logo.png"), "p".repeat(10_000)); // 폴더+확장자 둘 다 제외
+        write(repo.resolve("assets/app.min.js"), "m".repeat(10_000));
+        write(repo.resolve("yarn.lock"), "l".repeat(10_000));
+        Files.write(repo.resolve("big.java"), new byte[3_000_000]); // per-file 상한 초과
+
+        assertThat(GitCloner.sourceBytes(repo)).isEqualTo(100);
+    }
+
+    @Test
+    void 소스가_상한을_넘지_않으면_대용량_의존성이_있어도_통과한다() throws Exception {
+        Path bulky = Files.createDirectories(temp.resolve("bulky"));
+        try (Git git = Git.init().setDirectory(bulky.toFile()).setInitialBranch("main").call()) {
+            Files.writeString(bulky.resolve("App.java"), "class App {}"); // 작은 소스
+            Files.createDirectories(bulky.resolve("vendor"));
+            Files.write(bulky.resolve("vendor/blob.bin"), new byte[2_000_000]); // 큰 의존성(제외 대상)
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("vendor 포함").setSign(false).call();
+        }
+        Path target = temp.resolve("bulky-clone");
+        // 상한 1MB: 디스크 전체(약 2MB)로 쟀으면 실패했을 것
+        CloneResult result = new GitCloner(30, 1024 * 1024).cloneInto(bulky.toUri().toString(), null, target);
+
+        assertThat(result.branch()).isEqualTo("main");
+        assertThat(target.resolve("App.java")).exists();
+    }
+
     @Test
     void 심볼릭_링크를_지운다() throws IOException {
         Path dir = Files.createDirectories(temp.resolve("repo"));
