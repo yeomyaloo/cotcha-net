@@ -234,6 +234,7 @@ The architecture follows the dual graph + Planner/Worker design of [ARTEX](https
 | 16-13 | Django and FastAPI routes that real projects lost (cotcha-trail 0.29.0): unknown sub-path prefixes such as `path(settings.BASE_PATH, include(...))`, custom DRF routers, `*router.urls`, `ModelViewSet[Model]`, wrapped `as_view()`, imported pattern lists, `urlpatterns` changed inside `if`; FastAPI prefixes and `Depends` through every level of `include_router`, `mount`, `APIRouter` subclasses, prefixes from settings objects. Entry points: healthchecks 1 → 177, netbox 0 → 936, paperless-ngx 38 → 181, mealie 217 → 294 | ✅ Done |
 | 16-14 | Django auth hints without mixin noise (cotcha-trail 0.29.1): class-based views keep only mixins whose names point at access control (`LoginRequiredMixin`, `PermissionRequiredMixin`, `ObjectPermissionMixin` ...), not `ETagMixin`/`BulkUpdateMixin` | ✅ Done |
 | 16-15 | Harder `benchmark/flask-app`: 10 vulnerabilities and 10 look-alikes, with flows across files and checks that look like defenses but can be bypassed (tag cleaner that keeps `'`, `replace("../", "")`, `startswith` URL check, signature checked only when present, escaped title in template source, `<script>`-only filter rendered with `|safe`, file served without an owner check). The previous app scored 100% in three blind plugin runs, so it no longer told good runs from bad ones | ✅ Done |
+| 16-16 | FastAPI routes on redefined handlers, `add_api_route` and routers built inside functions (cotcha-trail 0.29.2): open-webui no longer has routes the engine misses | ✅ Done |
 
 ---
 
@@ -932,6 +933,7 @@ cotcha-net는 저장소 소스코드를 정적으로 파싱해 **코드 그래�
 | 16-13 | 실제 프로젝트에서 빠지던 Django·FastAPI 라우트 (cotcha-trail 0.29.0): `path(settings.BASE_PATH, include(...))` 같은 하위 경로 접두사, 커스텀 DRF 라우터, `*router.urls`, `ModelViewSet[Model]`, 감싼 `as_view()`, 다른 모듈의 패턴 목록, `if` 안에서 바꾼 `urlpatterns`. FastAPI 는 `include_router` 를 몇 단계 거쳐도 접두사와 `Depends` 를 쌓고, `mount`, `APIRouter` 하위 클래스, 설정 객체로 만든 접두사를 푼다. 진입점: healthchecks 1 → 177, netbox 0 → 936, paperless-ngx 38 → 181, mealie 217 → 294 | ✅ 완료 |
 | 16-14 | Mixin 잡음 없는 Django 인증 단서 (cotcha-trail 0.29.1): 클래스 뷰는 이름이 접근 제어를 가리키는 Mixin(`LoginRequiredMixin`, `PermissionRequiredMixin`, `ObjectPermissionMixin` 등)만 남기고 `ETagMixin`·`BulkUpdateMixin` 은 뺀다 | ✅ 완료 |
 | 16-15 | 더 어려워진 `benchmark/flask-app`: 취약점 10개와 함정 10개. 흐름이 여러 파일을 거치고, 막는 척하지만 우회되는 검사를 넣었다(`'` 를 남기는 태그 정리, `replace("../", "")`, `startswith` 주소 검사, 헤더가 있을 때만 확인하는 서명, 이스케이프한 제목을 템플릿 원문에, `<script>` 만 지우고 `|safe` 로 그리기, 주인 확인 없이 내주는 파일). 이전 앱은 플러그인 블라인드 감사 3번에서 모두 100% 라 실력 차이를 가리지 못했다 | ✅ 완료 |
+| 16-16 | 같은 이름으로 다시 정의한 핸들러, `add_api_route`, 함수 안에서 만든 라우터의 FastAPI 라우트 (cotcha-trail 0.29.2): open-webui 에서 엔진이 못 잡는 라우트가 없어졌다 | ✅ 완료 |
 
 ---
 
