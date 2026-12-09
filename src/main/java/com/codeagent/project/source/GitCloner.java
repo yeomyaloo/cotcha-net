@@ -10,12 +10,17 @@ import org.eclipse.jgit.lib.Repository;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -64,9 +69,11 @@ public class GitCloner {
             if (removedLinks > 0) {
                 log.info("심볼릭 링크 {}개를 지움: {}", removedLinks, url);
             }
-            long size = sizeOf(target);
+            // 상한은 디스크 전체가 아니라 엔진이 실제로 파싱할 "소스 바이트"로 잰다.
+            // (.git·의존성·빌드 산출물·에셋·바이너리·대용량 파일은 어차피 파싱하지 않으므로 제외)
+            long size = sourceBytes(target);
             if (size > maxBytes) {
-                throw new IllegalArgumentException("저장소가 너무 큼: " + size / 1024 / 1024 + "MB (상한 " + maxBytes / 1024 / 1024 + "MB)");
+                throw new IllegalArgumentException("저장소가 너무 큼: 소스 " + size / 1024 / 1024 + "MB (상한 " + maxBytes / 1024 / 1024 + "MB)");
             }
             return result;
         } catch (GitAPIException e) {
@@ -120,18 +127,73 @@ public class GitCloner {
         return links.size();
     }
 
-    private static long sizeOf(Path root) {
-        try (Stream<Path> paths = Files.walk(root)) {
-            return paths.filter(Files::isRegularFile).mapToLong(p -> {
-                try {
-                    return Files.size(p);
-                } catch (IOException e) {
-                    return 0;
+    /** 경로의 어느 단계에라도 들어가면 소스가 아니라고 보는 폴더 (의존성·빌드 산출물·에셋·테스트 등) */
+    private static final Set<String> IGNORE_DIRS = Set.of(
+            ".git", ".hg", ".svn", ".idea", ".vscode", ".vs", ".gradle", ".mvn",
+            "node_modules", "bower_components", "vendor", "packages",
+            "dist", "build", "out", "target", "bin", "obj",
+            ".venv", "venv", "env", "__pycache__", "Pods", "Carthage", "DerivedData",
+            ".next", ".nuxt", "coverage", "storage", "cache", "tmp", "temp",
+            "test", "tests", "__tests__", "testdata", "fixtures",
+            "assets", "static", "public", "images", "img", "fonts", "media");
+
+    /** 파싱 대상이 아닌 바이너리·에셋·문서 확장자 (소수 문자) */
+    private static final Set<String> IGNORE_EXT = Set.of(
+            "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "tiff", "svg", "psd", "sketch",
+            "woff", "woff2", "ttf", "otf", "eot",
+            "mp3", "mp4", "wav", "avi", "mov", "webm", "ogg", "flac", "m4a",
+            "zip", "tar", "gz", "tgz", "bz2", "xz", "rar", "7z", "jar", "war", "ear",
+            "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx",
+            "exe", "dll", "so", "dylib", "class", "o", "a", "lib", "bin", "dat", "wasm",
+            "map", "lock", "min");
+
+    /** 파싱하지 않는 파일 이름 (락파일 등) */
+    private static final Set<String> IGNORE_NAMES = Set.of(
+            "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock",
+            "gemfile.lock", "cargo.lock", "poetry.lock", "gradle.lockfile");
+
+    /** 파서별 상한(1~2MB)보다 큰 파일은 어차피 안 읽으므로 크기 측정에서도 뺀다 */
+    private static final long PER_FILE_MAX = 2_000_000;
+
+    /** 엔진이 실제로 파싱할 소스의 바이트 합. 제외 폴더는 아예 내려가지 않는다. */
+    static long sourceBytes(Path root) {
+        long[] total = {0};
+        try {
+            Files.walkFileTree(root, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                    if (!dir.equals(root) && IGNORE_DIRS.contains(dir.getFileName().toString())) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                    return FileVisitResult.CONTINUE;
                 }
-            }).sum();
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    if (attrs.isRegularFile() && attrs.size() <= PER_FILE_MAX && !ignoredFile(file)) {
+                        total[0] += attrs.size();
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException e) {
+                    return FileVisitResult.CONTINUE;
+                }
+            });
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        return total[0];
+    }
+
+    private static boolean ignoredFile(Path file) {
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (IGNORE_NAMES.contains(name) || name.endsWith(".min.js") || name.endsWith(".min.css")) {
+            return true;
+        }
+        int dot = name.lastIndexOf('.');
+        return dot >= 0 && IGNORE_EXT.contains(name.substring(dot + 1));
     }
 
     public static void deleteQuietly(Path root) {
