@@ -130,6 +130,43 @@ class GitClonerTest {
     }
 
     @Test
+    void subPath_가_있으면_그_하위트리의_소스로_상한을_잰다() throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("mono"));
+        try (Git git = Git.init().setDirectory(repo.toFile()).setInitialBranch("main").call()) {
+            write(repo.resolve("app/App.java"), "class App {}");           // 분석 대상(작음)
+            Files.createDirectories(repo.resolve("legacy"));
+            Files.write(repo.resolve("legacy/blob.bin"), new byte[2_000_000]); // 분석 밖 대용량
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("mono").setSign(false).call();
+        }
+        Path target = temp.resolve("mono-clone");
+        // 상한 1MB. subPath=app 만 재면 통과
+        CloneResult result = new GitCloner(30, 1024 * 1024).cloneInto(repo.toUri().toString(), null, target, "app");
+        assertThat(result.branch()).isEqualTo("main");
+        assertThat(target.resolve("app/App.java")).exists();
+    }
+
+    @Test
+    void 없는_subPath_면_실패하고_폴더를_지운다() {
+        Path target = temp.resolve("clone");
+        assertThatThrownBy(() -> new GitCloner(30, Long.MAX_VALUE).cloneInto(remoteUrl, null, target, "nope"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("subPath");
+        assertThat(target).doesNotExist();
+    }
+
+    @Test
+    void resolveSubPath_는_저장소_밖을_막는다() throws IOException {
+        Path root = Files.createDirectories(temp.resolve("root"));
+        Files.createDirectories(root.resolve("app"));
+
+        assertThat(GitCloner.resolveSubPath(root, "app")).isEqualTo(root.resolve("app").toAbsolutePath().normalize());
+        assertThat(GitCloner.resolveSubPath(root, null)).isEqualTo(root.toAbsolutePath().normalize());
+        assertThatThrownBy(() -> GitCloner.resolveSubPath(root, "../secret")).hasMessageContaining("밖");
+        assertThatThrownBy(() -> GitCloner.resolveSubPath(root, "missing")).hasMessageContaining("없음");
+    }
+
+    @Test
     void 심볼릭_링크를_지운다() throws IOException {
         Path dir = Files.createDirectories(temp.resolve("repo"));
         Path link = dir.resolve("secret");

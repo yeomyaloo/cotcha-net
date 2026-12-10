@@ -183,7 +183,7 @@ public class AnalysisService {
         }
 
         Long jobId = job.getId();
-        Path repoRoot = Path.of(project.getRepoPath());
+        Path repoRoot = project.analyzedRoot();
         executor.submit(() -> runJob(jobId, project, repoRoot, goal.getId(), planner));
         return job;
     }
@@ -288,7 +288,7 @@ public class AnalysisService {
 
         Project project = projectRepository.findById(job.getProject().getId()).orElseThrow();
         PlannerMode planner = PlannerMode.valueOf((String) analysisGraph.props(goal).get("planner"));
-        executor.submit(() -> guard(jobId, () -> advance(jobId, project, Path.of(project.getRepoPath()), goal.getId(), planner)));
+        executor.submit(() -> guard(jobId, () -> advance(jobId, project, project.analyzedRoot(), goal.getId(), planner)));
         return jobRepository.findById(jobId).orElseThrow();
     }
 
@@ -467,7 +467,7 @@ public class AnalysisService {
         events.changed(jobId, "job");
         executor.submit(() -> {
             try {
-                runVerification(jobId, project.getId(), Path.of(project.getRepoPath()));
+                runVerification(jobId, project.getId(), project.analyzedRoot());
             } catch (RuntimeException e) {
                 log.error("분석 작업 #{} 검증 실패", jobId, e);
                 finish(jobId, JobStatus.FAILED, e.getMessage());

@@ -20,8 +20,11 @@ public class Project {
 
     private String name;
 
-    /** 분석할 소스가 있는 디렉터리. Git 주소로 등록했으면 workspace 아래 클론한 위치 */
+    /** 분석할 소스가 있는 디렉터리. Git 주소로 등록했으면 workspace 아래 클론한 위치 (클론 루트) */
     private String repoPath;
+
+    /** repoPath 아래에서 실제로 분석할 하위 폴더(모노레포 등). null 이면 repoPath 전체 */
+    private String subPath;
 
     private String language;
 
@@ -37,17 +40,33 @@ public class Project {
     private OffsetDateTime createdAt;
 
     public Project(String name, String repoPath, String language) {
+        this(name, repoPath, language, null);
+    }
+
+    public Project(String name, String repoPath, String language, String subPath) {
         this.name = name;
         this.repoPath = repoPath;
         this.language = language;
+        this.subPath = normalizeSubPath(subPath);
         this.createdAt = OffsetDateTime.now();
     }
 
-    public static Project fromGit(String name, String gitUrl, String language, String repoPath, String branch, String commitSha) {
-        Project project = new Project(name, repoPath, language);
+    public static Project fromGit(String name, String gitUrl, String language, String repoPath, String branch,
+                                  String commitSha, String subPath) {
+        Project project = new Project(name, repoPath, language, subPath);
         project.gitUrl = gitUrl;
         project.synced(repoPath, branch, commitSha);
         return project;
+    }
+
+    private static String normalizeSubPath(String subPath) {
+        return subPath == null || subPath.isBlank() ? null : subPath.strip();
+    }
+
+    /** 실제로 분석할 루트. subPath 가 있으면 repoPath 아래 그 폴더, 없으면 repoPath 전체 */
+    public Path analyzedRoot() {
+        Path base = Path.of(repoPath).toAbsolutePath().normalize();
+        return subPath == null ? base : base.resolve(subPath).normalize();
     }
 
     public boolean isGit() {

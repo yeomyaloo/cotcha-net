@@ -37,16 +37,18 @@ public class ProjectController {
      * @param gitUrl   https Git 주소 (허용 호스트만). name 을 생략하면 저장소 이름을 쓴다
      * @param branch   gitUrl 의 브랜치. 생략하면 기본 브랜치
      * @param repoPath 서버 디스크의 폴더 경로 (codeagent.workspace.allow-local-path 가 true 일 때만)
+     * @param subPath  저장소 아래에서 실제로 분석할 하위 폴더 (모노레포 등). 생략하면 저장소 전체
      */
-    public record CreateProjectRequest(String name, String gitUrl, String branch, String repoPath, String language) {
+    public record CreateProjectRequest(String name, String gitUrl, String branch, String repoPath, String language,
+                                       String subPath) {
     }
 
-    public record ProjectResponse(Long id, String name, String repoPath, String language, String gitUrl,
+    public record ProjectResponse(Long id, String name, String repoPath, String subPath, String language, String gitUrl,
                                   String gitBranch, String commitSha, OffsetDateTime syncedAt,
                                   OffsetDateTime createdAt) {
 
         static ProjectResponse from(Project project) {
-            return new ProjectResponse(project.getId(), project.getName(), project.getRepoPath(),
+            return new ProjectResponse(project.getId(), project.getName(), project.getRepoPath(), project.getSubPath(),
                     project.getLanguage(), project.getGitUrl(), project.getGitBranch(), project.getCommitSha(),
                     project.getSyncedAt(), project.getCreatedAt());
         }
@@ -83,8 +85,8 @@ public class ProjectController {
             throw new IllegalArgumentException("gitUrl과 repoPath 중 하나만 줄 것");
         }
         Project project = hasGit
-                ? projectService.registerGit(request.name(), request.gitUrl(), request.branch(), request.language())
-                : projectService.registerLocal(request.name(), request.repoPath(), request.language());
+                ? projectService.registerGit(request.name(), request.gitUrl(), request.branch(), request.language(), request.subPath())
+                : projectService.registerLocal(request.name(), request.repoPath(), request.language(), request.subPath());
         return ProjectResponse.from(project);
     }
 

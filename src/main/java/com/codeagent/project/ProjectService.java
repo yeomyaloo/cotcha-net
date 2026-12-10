@@ -29,18 +29,19 @@ public class ProjectService {
     private final GitCloner gitCloner;
     private final WorkspaceProperties workspace;
 
-    public Project registerGit(String name, String gitUrl, String branch, String language) {
+    public Project registerGit(String name, String gitUrl, String branch, String language, String subPath) {
         String url = gitUrlPolicy.validate(gitUrl);
         Path target = newWorkspaceDir();
-        CloneResult clone = gitCloner.cloneInto(url, blankToNull(branch), target);
-        log.info("클론 완료: {} ({} @ {})", url, clone.branch(), clone.commitSha());
+        CloneResult clone = gitCloner.cloneInto(url, blankToNull(branch), target, blankToNull(subPath));
+        log.info("클론 완료: {} ({} @ {}){}", url, clone.branch(), clone.commitSha(),
+                blankToNull(subPath) == null ? "" : " subPath=" + subPath.strip());
 
         String projectName = name == null || name.isBlank() ? GitUrlPolicy.repoName(url) : name;
         return projectRepository.save(Project.fromGit(projectName, url, languageOrDefault(language),
-                target.toString(), clone.branch(), clone.commitSha()));
+                target.toString(), clone.branch(), clone.commitSha(), blankToNull(subPath)));
     }
 
-    public Project registerLocal(String name, String repoPath, String language) {
+    public Project registerLocal(String name, String repoPath, String language, String subPath) {
         if (!workspace.allowLocalPath()) {
             throw new IllegalArgumentException("이 서버는 로컬 경로 등록을 허용하지 않음. gitUrl로 등록할 것");
         }
@@ -51,7 +52,9 @@ public class ProjectService {
         if (!Files.isDirectory(path)) {
             throw new IllegalArgumentException("저장소 경로가 디렉터리가 아님: " + path);
         }
-        return projectRepository.save(new Project(name, path.toString(), languageOrDefault(language)));
+        // subPath 가 저장소 밖을 가리키거나 폴더가 아니면 여기서 거절한다
+        GitCloner.resolveSubPath(path, blankToNull(subPath));
+        return projectRepository.save(new Project(name, path.toString(), languageOrDefault(language), blankToNull(subPath)));
     }
 
     /**
@@ -69,7 +72,7 @@ public class ProjectService {
         }
         Path oldDir = Path.of(project.getRepoPath());
         Path target = newWorkspaceDir();
-        CloneResult clone = gitCloner.cloneInto(project.getGitUrl(), project.getGitBranch(), target);
+        CloneResult clone = gitCloner.cloneInto(project.getGitUrl(), project.getGitBranch(), target, project.getSubPath());
         project.synced(target.toString(), clone.branch(), clone.commitSha());
         projectRepository.save(project);
 

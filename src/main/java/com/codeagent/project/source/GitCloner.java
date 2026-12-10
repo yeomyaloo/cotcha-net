@@ -47,6 +47,14 @@ public class GitCloner {
      * @param target 비어 있는(또는 없는) 디렉터리
      */
     public CloneResult cloneInto(String url, String branch, Path target) {
+        return cloneInto(url, branch, target, null);
+    }
+
+    /**
+     * @param subPath 받은 저장소 아래에서 실제로 분석할 하위 폴더(모노레포 등). null 이면 저장소 전체.
+     *                크기 상한은 이 하위 폴더의 소스 바이트로 잰다.
+     */
+    public CloneResult cloneInto(String url, String branch, Path target, String subPath) {
         try {
             String branchRef = Constants.R_HEADS + (branch != null ? branch : defaultBranch(url));
             CloneCommand command = Git.cloneRepository()
@@ -69,9 +77,11 @@ public class GitCloner {
             if (removedLinks > 0) {
                 log.info("심볼릭 링크 {}개를 지움: {}", removedLinks, url);
             }
+            // subPath 가 있으면 그 하위 폴더만 분석 대상이므로 크기도 거기서 잰다.
+            Path analyzeRoot = resolveSubPath(target, subPath);
             // 상한은 디스크 전체가 아니라 엔진이 실제로 파싱할 "소스 바이트"로 잰다.
             // (.git·의존성·빌드 산출물·에셋·바이너리·대용량 파일은 어차피 파싱하지 않으므로 제외)
-            long size = sourceBytes(target);
+            long size = sourceBytes(analyzeRoot);
             if (size > maxBytes) {
                 throw new IllegalArgumentException("저장소가 너무 큼: 소스 " + size / 1024 / 1024 + "MB (상한 " + maxBytes / 1024 / 1024 + "MB)");
             }
@@ -154,6 +164,30 @@ public class GitCloner {
 
     /** 파서별 상한(1~2MB)보다 큰 파일은 어차피 안 읽으므로 크기 측정에서도 뺀다 */
     private static final long PER_FILE_MAX = 2_000_000;
+
+    /**
+     * root 아래 subPath 하위 폴더 경로를 돌려준다. 저장소 밖을 가리키거나 폴더가 아니면 거절한다.
+     * subPath 가 비어 있으면 root 그대로.
+     */
+    public static Path resolveSubPath(Path root, String subPath) {
+        Path base = root.toAbsolutePath().normalize();
+        if (subPath == null || subPath.isBlank()) {
+            return base;
+        }
+        Path resolved;
+        try {
+            resolved = base.resolve(subPath.replace('\\', '/').strip()).normalize();
+        } catch (java.nio.file.InvalidPathException e) {
+            throw new IllegalArgumentException("잘못된 subPath: " + subPath);
+        }
+        if (!resolved.startsWith(base)) {
+            throw new IllegalArgumentException("subPath 가 저장소 밖을 가리킴: " + subPath);
+        }
+        if (!Files.isDirectory(resolved)) {
+            throw new IllegalArgumentException("subPath 폴더가 없음: " + subPath);
+        }
+        return resolved;
+    }
 
     /** 엔진이 실제로 파싱할 소스의 바이트 합. 제외 폴더는 아예 내려가지 않는다. */
     static long sourceBytes(Path root) {

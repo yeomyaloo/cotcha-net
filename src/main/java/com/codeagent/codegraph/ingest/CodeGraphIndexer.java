@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.file.Path;
 import java.sql.Types;
 import java.util.HashMap;
 import java.util.List;
@@ -55,7 +54,7 @@ public class CodeGraphIndexer {
                 .orElseThrow(() -> new NoSuchElementException("프로젝트 없음: " + projectId));
         long start = System.currentTimeMillis();
 
-        CodeGraphEngine.Result analyzed = CodeGraphEngine.analyze(Path.of(project.getRepoPath()));
+        CodeGraphEngine.Result analyzed = CodeGraphEngine.analyze(project.analyzedRoot());
         CodeGraphDraft draft = analyzed.draft();
         String language = projectLanguage(analyzed.languages());
         if (language != null) {

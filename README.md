@@ -396,7 +396,7 @@ curl -X POST localhost:8080/api/projects -H "Content-Type: application/json" \
 
 | API | Description |
 |---|---|
-| `POST /api/projects` | Register. Exactly one of `gitUrl` (+ `branch`) and `repoPath`. `name` and `language` (default `java`) are optional |
+| `POST /api/projects` | Register. Exactly one of `gitUrl` (+ `branch`) and `repoPath`. `name` and `language` (default `java`) are optional. `subPath` (optional) restricts analysis to a subfolder of the repository (monorepos); the size limit is then measured on that subtree |
 | `POST /api/projects/{id}/sync` | Fetch the Git repository again at the latest commit. Then call `/index` to update the code graph |
 
 The response's `gitBranch`, `commitSha` and `syncedAt` tell you which commit is being analyzed.
@@ -1090,7 +1090,7 @@ curl -X POST localhost:8080/api/projects -H "Content-Type: application/json" \
 
 | API | 설명 |
 |---|---|
-| `POST /api/projects` | 등록. `gitUrl`(+ `branch`)과 `repoPath` 중 하나만. `name`, `language`(기본 `java`)는 선택 |
+| `POST /api/projects` | 등록. `gitUrl`(+ `branch`)과 `repoPath` 중 하나만. `name`, `language`(기본 `java`)는 선택. `subPath`(선택)를 주면 저장소 아래 그 하위 폴더만 분석하고(모노레포), 크기 상한도 그 하위트리로 잰다 |
 | `POST /api/projects/{id}/sync` | Git 저장소를 최신 커밋으로 다시 받기. 이어서 `/index`를 호출해 코드 그래프를 갱신한다 |
 
 응답의 `gitBranch`, `commitSha`, `syncedAt`으로 어느 커밋을 분석하는지 알 수 있다.
